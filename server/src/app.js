@@ -35,6 +35,16 @@ function readUrl(body) {
   return url
 }
 
+function assertConfigured() {
+  if (!config.configured) {
+    throw new AppError(
+      503,
+      'not_configured',
+      'El servicio no está configurado: falta ALLOWED_HOSTS en las variables de entorno.',
+    )
+  }
+}
+
 const analyzeLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: 40,
@@ -97,13 +107,20 @@ export function createApp() {
 
   app.get('/health', (req, res) => {
     res.set('Cache-Control', 'no-store')
-    res.json({ ok: true, service: 'dondownload-api', time: new Date().toISOString() })
+    res.json({
+      ok: true,
+      service: 'dondownload-api',
+      configured: config.configured,
+      allowedHosts: config.allowedHosts,
+      time: new Date().toISOString(),
+    })
   })
 
   app.post(
     '/v1/analyze',
     analyzeLimiter,
     asyncHandler(async (req, res) => {
+      assertConfigured()
       const target = await assertAllowedUrl(readUrl(req.body))
       const media = await resolveMedia(target)
 
@@ -116,6 +133,7 @@ export function createApp() {
     '/v1/download',
     downloadLimiter,
     asyncHandler(async (req, res) => {
+      assertConfigured()
       const target = await assertAllowedUrl(readUrl(req.body))
       const media = await resolveMedia(target)
       const format =

@@ -47,6 +47,12 @@ function httpError(status, code = '') {
   if (code === 'expired_token') {
     return new ResolverError('El enlace de descarga ha caducado. Vuelve a analizarlo.', 'expired')
   }
+  if (code === 'not_configured') {
+    return new ResolverError(
+      'El servicio de descargas todavía no está configurado. Inténtalo más tarde.',
+      'not_configured',
+    )
+  }
   if (status === 400 || status === 422) return new ResolverError(MESSAGES.invalid, 'invalid')
   if (status === 404) return new ResolverError(MESSAGES.unsupported, 'unsupported')
   if (status === 403 || status === 451) return new ResolverError(MESSAGES.restricted, 'restricted')
