@@ -1,0 +1,21 @@
+{
+  "name": "dondownload-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "API de resolución de enlaces de DonDownload. Compatible con Render.",
+  "engines": {
+    "node": ">=20.6"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --env-file=.env --watch src/index.js",
+    "test:local": "node test-local.mjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.1.0"
+  }
+}

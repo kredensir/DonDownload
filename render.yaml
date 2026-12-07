@@ -1,0 +1,53 @@
+# Blueprint de Render para la API de DonDownload.
+#
+# 1. Sube el repositorio a GitHub/GitLab.
+# 2. En Render: New > Blueprint y selecciona el repo.
+# 3. Rellena las variables marcadas con sync: false (ALLOWED_ORIGINS,
+#    ALLOWED_HOSTS y PUBLIC_BASE_URL). DOWNLOAD_SECRET se genera solo.
+#
+# El frontend estático se despliega aparte (Netlify, Cloudflare Pages, Vercel…)
+# y debe apuntar VITE_API_BASE_URL a la URL pública de este servicio.
+
+services:
+  - type: web
+    name: dondownload-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: NODE_ENV
+        value: production
+
+      # Orígenes del frontend (sin barra final), separados por comas.
+      # Ej.: https://dondownload.com,https://www.dondownload.com
+      - key: ALLOWED_ORIGINS
+        sync: false
+
+      # Dominios de los que se permite analizar/servir archivos.
+      # Es la barrera anti-SSRF principal: sé concreto.
+      # Ej.: samplelib.com,tu-cdn.com
+      - key: ALLOWED_HOSTS
+        sync: false
+
+      # URL pública de este servicio, tal como la asigna Render.
+      # Ej.: https://dondownload-api.onrender.com
+      - key: PUBLIC_BASE_URL
+        sync: false
+
+      # Secreto de firma de los enlaces de descarga.
+      - key: DOWNLOAD_SECRET
+        generateValue: true
+
+      - key: TOKEN_TTL_SECONDS
+        value: 600
+      - key: MAX_FILE_BYTES
+        value: 4294967296
+      - key: UPSTREAM_TIMEOUT_MS
+        value: 15000
