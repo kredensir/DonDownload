@@ -3,9 +3,11 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "routes": [
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "/index.html" }
+  "rewrites": [
+    {
+      "source": "/:path((?!assets/).*)",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
     {
