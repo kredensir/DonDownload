@@ -10,8 +10,9 @@ function sign(value) {
  * Token de descarga firmado y caducable. Evita exponer la URL original y
  * limita el tiempo durante el que se puede usar el proxy.
  */
-export function signDownload({ url, filename }) {
+export function signDownload({ url, filename, ...extra }) {
   const payload = {
+    ...extra,
     u: url,
     f: filename,
     e: Math.floor(Date.now() / 1000) + config.tokenTtlSeconds,

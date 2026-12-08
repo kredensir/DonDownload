@@ -51,16 +51,19 @@ Cubre `health`, CORS, análisis, descarga, `Range`, rechazo de IP privada/localh
 
 | Variable | Obligatoria | Descripción |
 | --- | --- | --- |
-| `ALLOWED_HOSTS` | **Sí** | Dominios permitidos, separados por comas. Admite `*.midominio.com`. Es la barrera anti-SSRF principal. |
-| `DOWNLOAD_SECRET` | Sí en producción | Secreto HMAC para firmar los enlaces de descarga. En Render se genera solo. |
+| `ALLOWED_HOSTS` | **Sí** (modo servicio) | Dominios permitidos, separados por comas. Admite `*.midominio.com`. Es la barrera anti-SSRF principal. |
+| `DOWNLOAD_SECRET` | Sí en producción | Secreto HMAC para firmar los enlaces de descarga. En Render se genera solo. Si falta, se usa uno temporal por proceso. |
 | `ALLOWED_ORIGINS` | Recomendada | Orígenes del frontend con CORS, sin barra final. Sin ella, cualquier origen puede llamar a la API (útil en local, no en producción). |
 | `PUBLIC_BASE_URL` | Recomendada | URL pública del servicio; se usa para construir el enlace de `/v1/file`. Si falta, se deduce de la petición. |
 | `PORT` | No | Puerto de escucha (Render lo inyecta). Por defecto `8787`. |
 | `TOKEN_TTL_SECONDS` | No | Caducidad del enlace de descarga. Por defecto `600`. |
 | `MAX_FILE_BYTES` | No | Tamaño máximo aceptado. Por defecto 4 GB. |
 | `UPSTREAM_TIMEOUT_MS` | No | Timeout de las peticiones al origen. Por defecto `15000`. |
+| `LOCAL_MODE` | No | `true` activa el modo local: yt-dlp, guard de loopback y servido del frontend desde `dist/`. |
+| `YTDLP_PATH` | No | Ruta a `yt-dlp.exe`. Si falta se busca en `.tools/` y en el `PATH`. |
+| `FFMPEG_PATH` | No | Ruta a `ffmpeg.exe`. Si falta se busca en `.tools/ffmpeg/` y en el `PATH`. |
 
-Si `ALLOWED_HOSTS` está vacío el proceso **no arranca**. En producción tampoco arranca sin `DOWNLOAD_SECRET`.
+Si `ALLOWED_HOSTS` está vacío (y `LOCAL_MODE` no está activo), el servicio arranca igualmente: `/health` responde `configured: false` y los endpoints devuelven `503 not_configured`. En modo local no se necesita `ALLOWED_HOSTS`.
 
 ---
 

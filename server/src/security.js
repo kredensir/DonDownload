@@ -110,6 +110,37 @@ export async function assertAllowedUrl(rawUrl) {
 }
 
 /**
+ * Valida protocolo, puerto, credenciales y que el dominio no resuelva a una
+ * red privada, sin aplicar la lista blanca de hosts. Se usa en modo local,
+ * donde el usuario decide qué enlaces procesar.
+ */
+export async function assertFetchableUrl(rawUrl) {
+  let url
+
+  try {
+    url = new URL(String(rawUrl))
+  } catch {
+    throw new AppError(400, 'invalid_url', 'El enlace no es válido.')
+  }
+
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new AppError(400, 'invalid_url', 'Solo se admiten enlaces http o https.')
+  }
+
+  if (url.username || url.password) {
+    throw new AppError(400, 'invalid_url', 'El enlace no puede incluir credenciales.')
+  }
+
+  if (url.port && url.port !== '80' && url.port !== '443') {
+    throw new AppError(400, 'invalid_url', 'El puerto del enlace no está permitido.')
+  }
+
+  await assertPublicHost(url.hostname)
+
+  return url
+}
+
+/**
  * fetch con redirecciones manuales: cada salto se vuelve a validar para evitar
  * que un host permitido redirija a la red interna.
  */

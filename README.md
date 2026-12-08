@@ -2,13 +2,54 @@
 
 Web para analizar enlaces de video y audio, comparar las calidades disponibles y descargar el archivo elegido. Construida con **Vue 3 + Vite**, diseño responsive inspirado en el flat design de iOS, SEO técnico y capa legal completa.
 
-> **Importante sobre el alcance:** este repositorio incluye la interfaz, el flujo de producto, el SEO, la documentación legal y un **backend de referencia listo para Render** en `server/`. La app funciona en modo demo sin configuración y en modo real apuntando `VITE_API_BASE_URL` a ese backend.
+> **Dos modos de uso:**
 >
-> El backend incluido resuelve **archivos directos públicos** de audio y video. No extrae contenido de plataformas (YouTube, TikTok, Instagram…), no elude DRM ni accede a contenido privado o de pago: para esas fuentes necesitas una API con licencia o autorización expresa, y el punto de extensión está preparado en `server/src/providers/index.js`.
+> - **Sitio público** (Vercel + Render): resuelve **archivos directos públicos** de audio y video de hosts autorizados. No extrae contenido de plataformas ni elude DRM. Es el modo que se publica.
+> - **Modo local** (`npm run local`): herramienta personal que corre solo en tu PC (`127.0.0.1`) y usa **yt-dlp + ffmpeg** para resolver enlaces de plataformas con streams no cifrados. No se despliega ni se expone a internet. No incluye DRM.
 >
-> Tampoco se implementa —ni debe implementarse— la ocultación o el camuflaje de infracciones. Esas medidas no reducen el riesgo legal: lo aumentan. La vía válida es operar solo con fuentes y contenido autorizados, y tener un canal de retirada que funcione.
+> El backend de referencia sigue estando en `server/`, con el punto de extensión en `server/src/providers/index.js`.
 
 ---
+
+## Modo local (uso personal)
+
+Convierte DonDownload en una herramienta de escritorio: el backend sirve también el frontend compilado, de modo que todo funciona en un único origen `http://127.0.0.1:8787`. El servidor rechaza cualquier petición que no venga de loopback.
+
+### Requisitos
+
+- **Node 20+**.
+- **yt-dlp** en `.tools/yt-dlp.exe` ([releases](https://github.com/yt-dlp/yt-dlp/releases)).
+- **ffmpeg** en `.tools/ffmpeg/<versión>/bin/ffmpeg.exe` (builds de [BtbN](https://github.com/BtbN/FFmpeg-Builds/releases)). Sin ffmpeg no se pueden unir pistas de vídeo y audio.
+
+`.tools/` está en `.gitignore`: los binarios no se suben al repositorio.
+
+### Arrancar
+
+```bash
+npm install
+npm run local
+```
+
+El script compila el frontend con `VITE_API_BASE_URL=self`, arranca el servidor en modo `LOCAL_MODE`, espera a `/health` y abre el navegador. Para cambiar el puerto: `PORT=9000 npm run local` (PowerShell: `$env:PORT=9000; npm run local`).
+
+También puedes usar rutas explícitas:
+
+```bash
+YTDLP_PATH=C:\ruta\yt-dlp.exe FFMPEG_PATH=C:\ruta\ffmpeg.exe npm run local
+```
+
+### Qué hace y qué no
+
+- Analiza el enlace con `yt-dlp -J`, muestra las calidades reales y descarga a un archivo temporal que luego sirve al navegador.
+- Prefiere audio M4A al unir: vídeo H.264/H.265 sale en **MP4**; VP9/AV1 (o audio Opus) sale en **MKV**.
+- **No** descarga contenido protegido con DRM (Netflix, Disney+, Prime Video, Spotify…).
+- **No** accede a contenido privado, de pago o que requiera iniciar sesión.
+- Las plataformas cambian a menudo: si algo deja de funcionar, actualiza `yt-dlp.exe`.
+- Los archivos grandes tardan en descargarse y unirse; el proceso usa espacio temporal en `%TEMP%`.
+- El uso que hagas del contenido y los términos de cada plataforma son tu responsabilidad.
+
+---
+
 
 ## Puesta en marcha
 
@@ -139,7 +180,7 @@ El repositorio incluye `render.yaml` (Blueprint) con `rootDir: server`, health c
 
 Guía completa, variables, endpoints y notas de seguridad: [`server/README.md`](server/README.md).
 
-> **Render Free** suspende la instancia por inactividad. El frontend hace un `GET /health` al cargar (`prepareResolver()`), espera hasta 30 s en el primer análisis y muestra un mensaje claro si el servicio aún no ha despertado.
+> **Render Free** suspende la instancia por inactividad. El frontend hace un `GET /health` al cargar (`prepareResolver()`), espera hasta 60 s en el primer análisis y muestra un mensaje claro si el servicio aún no ha despertado.
 
 ---
 
@@ -147,8 +188,9 @@ Guía completa, variables, endpoints y notas de seguridad: [`server/README.md`](
 
 ```
 public/                SEO, manifest, iconos, cabeceras y fallback SPA
-scripts/               Generación de metadatos por ruta tras el build
+scripts/               Metadatos por ruta tras el build y arranque local (local.mjs)
 server/                API Express para Render (ver server/README.md)
+.tools/                yt-dlp y ffmpeg locales (no versionados)
 src/
   components/          Header, footer, formularios, selector de calidades…
   composables/         SEO, tema, toasts y flujo de descarga

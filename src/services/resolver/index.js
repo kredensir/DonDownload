@@ -26,9 +26,9 @@ import { analyzeRemote, requestRemoteDownload, warmUp } from './apiResolver'
  * @property {MediaFormat[]} formats
  */
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL
+const RAW_API_BASE = import.meta.env.VITE_API_BASE_URL
 
-export const isDemoMode = !API_BASE
+export const isDemoMode = !RAW_API_BASE
 
 /**
  * Adelanta el arranque del backend en segundo plano. En Render Free la

@@ -8,10 +8,14 @@
 
 import { detectSource } from '@/config/sources'
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
+const RAW_API_BASE = import.meta.env.VITE_API_BASE_URL || ''
+// "self" sirve el frontend desde el propio backend (modo local): la API vive
+// en el mismo origen y no hace falta URL absoluta ni CORS.
+const API_BASE =
+  RAW_API_BASE === 'self' ? window.location.origin : RAW_API_BASE.replace(/\/+$/, '')
 // Render free tier duerme la instancia: el primer análisis puede tardar en
-// despertar. 30 s cubre el arranque sin dejar al usuario esperando sin límite.
-const TIMEOUT_MS = 30000
+// despertar. En modo local, yt-dlp puede tardar en extraer la metadata.
+const TIMEOUT_MS = 60000
 
 export class ResolverError extends Error {
   constructor(message, code = 'unknown') {
@@ -52,6 +56,21 @@ function httpError(status, code = '') {
       'El servicio de descargas todavía no está configurado. Inténtalo más tarde.',
       'not_configured',
     )
+  }
+  if (code === 'ytdlp_missing') {
+    return new ResolverError(
+      'Falta yt-dlp en este equipo. Ejecuta "npm run local" para instalarlo.',
+      'missing_tool',
+    )
+  }
+  if (code === 'ffmpeg_missing') {
+    return new ResolverError(
+      'Falta ffmpeg para unir el vídeo y el audio. Ejecuta "npm run local" para instalarlo.',
+      'missing_tool',
+    )
+  }
+  if (code === 'drm_protected') {
+    return new ResolverError(MESSAGES.restricted, 'restricted')
   }
   if (status === 400 || status === 422) return new ResolverError(MESSAGES.invalid, 'invalid')
   if (status === 404) return new ResolverError(MESSAGES.unsupported, 'unsupported')

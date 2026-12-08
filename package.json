@@ -6,6 +6,7 @@
   "description": "DonDownload — descargador de video y audio en la calidad que elijas.",
   "scripts": {
     "dev": "vite",
+    "local": "node scripts/local.mjs",
     "build": "vite build && node scripts/postbuild.mjs",
     "preview": "vite preview"
   },

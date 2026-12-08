@@ -2,10 +2,14 @@ import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import rateLimit from 'express-rate-limit'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
+import { fileURLToPath } from 'node:url'
 import { config } from './config.js'
-import { AppError, assertAllowedUrl, safeFetch } from './security.js'
+import { AppError, assertAllowedUrl, assertFetchableUrl, safeFetch } from './security.js'
 import { resolveMedia } from './providers/index.js'
+import { streamYtdlpDownload } from './providers/ytdlp.js'
 import { signDownload, verifyDownload } from './downloads.js'
 import { contentDisposition, isMediaType } from './media.js'
 
@@ -14,7 +18,17 @@ const asyncHandler = (handler) => (req, res, next) =>
 
 function originAllowed(origin) {
   if (!origin) return true
-  return config.allowedOrigins.includes(origin.replace(/\/+$/, '').toLowerCase())
+
+  const clean = origin.replace(/\/+$/, '').toLowerCase()
+
+  if (config.allowedOrigins.includes(clean)) return true
+
+  // En modo local se acepta cualquier puerto de loopback.
+  if (config.localMode) {
+    return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(clean)
+  }
+
+  return false
 }
 
 function fileUpstreamError(status) {
@@ -35,6 +49,12 @@ function readUrl(body) {
   return url
 }
 
+// En modo local se valida solo el protocolo y que el destino sea público
+// (anti-SSRF); en modo servicio se aplica además la lista blanca de hosts.
+function validateTarget(rawUrl) {
+  return config.localMode ? assertFetchableUrl(rawUrl) : assertAllowedUrl(rawUrl)
+}
+
 function assertConfigured() {
   if (!config.configured) {
     throw new AppError(
@@ -47,7 +67,7 @@ function assertConfigured() {
 
 const analyzeLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  limit: 40,
+  limit: config.localMode ? 2000 : 40,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: { code: 'rate_limit', message: 'Demasiadas solicitudes. Inténtalo más tarde.' } },
@@ -55,7 +75,7 @@ const analyzeLimiter = rateLimit({
 
 const downloadLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  limit: 40,
+  limit: config.localMode ? 2000 : 40,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: { code: 'rate_limit', message: 'Demasiadas solicitudes. Inténtalo más tarde.' } },
@@ -63,7 +83,7 @@ const downloadLimiter = rateLimit({
 
 const fileLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
-  limit: 240,
+  limit: config.localMode ? 2000 : 240,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: { code: 'rate_limit', message: 'Demasiadas descargas. Inténtalo más tarde.' } },
@@ -74,6 +94,28 @@ export function createApp() {
 
   app.set('trust proxy', 1)
   app.disable('x-powered-by')
+
+  // Modo local: el servidor solo atiende desde el propio equipo. Esta barrera
+  // evita que, por error, se exponga a la red local o a internet.
+  if (config.localMode) {
+    app.use((req, res, next) => {
+      const address = req.socket.remoteAddress || ''
+      const loopback =
+        address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1'
+
+      if (!loopback) {
+        res.status(403).json({
+          error: {
+            code: 'local_only',
+            message: 'Este servicio solo está disponible en el equipo donde se ejecuta.',
+          },
+        })
+        return
+      }
+
+      next()
+    })
+  }
 
   app.use(
     helmet({
@@ -97,7 +139,10 @@ export function createApp() {
 
   app.use(express.json({ limit: '8kb' }))
 
-  app.get('/', (req, res) => {
+  app.get('/', (req, res, next) => {
+    // En modo local la raíz sirve el frontend compilado, no la ficha de API.
+    if (config.localMode) return next()
+
     res.json({
       name: 'DonDownload API',
       status: 'ok',
@@ -111,6 +156,7 @@ export function createApp() {
       ok: true,
       service: 'dondownload-api',
       configured: config.configured,
+      local: config.localMode,
       allowedHosts: config.allowedHosts,
       time: new Date().toISOString(),
     })
@@ -121,7 +167,7 @@ export function createApp() {
     analyzeLimiter,
     asyncHandler(async (req, res) => {
       assertConfigured()
-      const target = await assertAllowedUrl(readUrl(req.body))
+      const target = await validateTarget(readUrl(req.body))
       const media = await resolveMedia(target)
 
       res.set('Cache-Control', 'no-store')
@@ -134,7 +180,7 @@ export function createApp() {
     downloadLimiter,
     asyncHandler(async (req, res) => {
       assertConfigured()
-      const target = await assertAllowedUrl(readUrl(req.body))
+      const target = await validateTarget(readUrl(req.body))
       const media = await resolveMedia(target)
       const format =
         media.formats.find((item) => item.id === req.body?.formatId) ?? media.formats[0]
@@ -143,7 +189,16 @@ export function createApp() {
         throw new AppError(422, 'unsupported', 'No hay ningún formato descargable para ese enlace.')
       }
 
-      const token = signDownload({ url: target.href, filename: format.filename })
+      const token =
+        media.provider === 'ytdlp'
+          ? signDownload({
+              url: target.href,
+              filename: format.filename,
+              y: format.id,
+              k: format.kind,
+              m: format.needsMerge ? 1 : 0,
+            })
+          : signDownload({ url: target.href, filename: format.filename })
       const base = config.publicBaseUrl || `${req.protocol}://${req.get('host')}`
 
       res.set('Cache-Control', 'no-store')
@@ -160,6 +215,13 @@ export function createApp() {
     fileLimiter,
     asyncHandler(async (req, res) => {
       const payload = verifyDownload(req.query.t)
+
+      if (payload.y) {
+        const target = await assertFetchableUrl(payload.u)
+        await streamYtdlpDownload({ ...payload, u: target.href }, req, res)
+        return
+      }
+
       const target = await assertAllowedUrl(payload.u)
 
       const upstream = await safeFetch(target.href, {
@@ -202,6 +264,22 @@ export function createApp() {
       stream.pipe(res)
     }),
   )
+
+  // En modo local el propio backend sirve el frontend compilado, de modo que
+  // todo funciona en http://127.0.0.1:8787 sin desplegar nada.
+  if (config.localMode) {
+    const distDir = fileURLToPath(new URL('../../dist/', import.meta.url))
+
+    if (existsSync(distDir)) {
+      app.use(express.static(distDir, { index: false }))
+
+      app.use((req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+        if (req.path === '/health' || req.path.startsWith('/v1/')) return next()
+        res.sendFile(join(distDir, 'index.html'))
+      })
+    }
+  }
 
   app.use((req, res) => {
     res.status(404).json({ error: { code: 'not_found', message: 'Ruta no encontrada.' } })
